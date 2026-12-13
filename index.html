@@ -42,9 +42,9 @@
     transition:transform .15s, filter .2s;
   }
   .btn:hover{filter:brightness(1.1)} .btn:active{transform:scale(.98)}
-  .btn:disabled{filter:brightness(.7); cursor:wait}
   .btn.ghost{background:transparent; color:var(--accent); border:1px solid var(--accent2)}
   .btn.ghost:hover{border-color:var(--accent)}
+  .btn[disabled]{opacity:.55; cursor:default}
   button:focus-visible, .drop:focus-visible{outline:3px solid var(--accent); outline-offset:2px}
   #result{margin-top:18px}
   .summary{display:grid; gap:8px; margin-bottom:14px}
@@ -56,8 +56,6 @@
     font-family:"Courier New", monospace; font-size:13px; line-height:1.45; color:#bcd4ee; max-height:420px;
   }
   .note{color:var(--muted); font-size:14px; margin-top:14px}
-  .note.ok{color:var(--ok)} .note.bad{color:var(--err)}
-  #status:empty{display:none}
   .hidden{display:none}
   footer{margin-top:34px; text-align:center; color:var(--muted); font-size:14px}
 </style>
@@ -79,19 +77,19 @@
     </div>
     <input type="file" id="file" class="hidden" accept=".amx,.so,.smx,.ax">
     <div class="or">Поддерживаются .amx (Pawn/AMXX) и .so (ELF)</div>
-    <div class="note" id="limit" style="margin-top:0"></div>
     <div id="result" class="hidden">
       <div class="summary" id="summary"></div>
       <pre id="report"></pre>
       <div style="margin-top:14px; display:grid; gap:10px">
         <button class="btn" id="convert">Конвертировать в .pwn</button>
+        <button class="btn ghost hidden" id="savepwn">Скачать .pwn</button>
         <button class="btn ghost" id="save">Скачать отчёт (.txt)</button>
         <button class="btn ghost" id="again">Разобрать другой файл</button>
       </div>
-      <div class="note" id="status" role="status"></div>
     </div>
+    <div class="note" id="api" role="status"></div>
     <div class="note" id="err" role="alert"></div>
-    <div class="note">Разбор файла выполняется локально в браузере, конвертация — на сервере декомпилятора.</div>
+    <div class="note">Анализ выполняется локально в браузере. При конвертации файл отправляется на сервер декомпилятора.</div>
   </section>
 
   <footer>MITSUKO DECOMPILER · by Mitsuko</footer>
@@ -115,7 +113,7 @@
   for (var i = 0; i < 40; i++) {
     var f = document.createElement("i");
     f.className = "flake";
-    f.textContent = "\u2744";
+    f.textContent = "❄";
     f.style.left = (Math.random() * 100) + "%";
     f.style.fontSize = (8 + Math.random() * 12) + "px";
     f.style.opacity = 0.25 + Math.random() * 0.4;
@@ -141,6 +139,13 @@
     return signed ? dv.getInt32(off, true) : dv.getUint32(off, true);
   }
   function mb(size){ return (size / 1048576).toFixed(2); }
+  function toB64(u8){
+    var CHUNK = 0x8000, parts = [];
+    for (var i = 0; i < u8.length; i += CHUNK) {
+      parts.push(String.fromCharCode.apply(null, u8.subarray(i, i + CHUNK)));
+    }
+    return btoa(parts.join(""));
+  }
 
   /* ---------- парсер AMX ---------- */
   var AMX_FLAGS = [[2,"отладочная информация"],[4,"компактная кодировка"],[8,"byte-opcode"],[16,"без проверок времени выполнения"],[8192,"JIT"]];
@@ -328,23 +333,22 @@
   var drop = document.getElementById("drop"), input = document.getElementById("file"),
       result = document.getElementById("result"), summary = document.getElementById("summary"),
       reportEl = document.getElementById("report"), errEl = document.getElementById("err"),
+      apiEl = document.getElementById("api"),
       saveBtn = document.getElementById("save"), againBtn = document.getElementById("again"),
-      convertBtn = document.getElementById("convert"), statusEl = document.getElementById("status"),
-      limitEl = document.getElementById("limit"),
-      pendingFile = null, current = null;
+      convertBtn = document.getElementById("convert"), savePwnBtn = document.getElementById("savepwn"),
+      current = null, pwnData = null;
 
-  function clearAll(){ errEl.textContent = ""; statusEl.textContent = ""; result.classList.add("hidden"); current = null; pendingFile = null; }
+  function clearAll(){ errEl.textContent = ""; result.classList.add("hidden"); current = null; pwnData = null; savePwnBtn.classList.add("hidden"); }
   function handleFile(file){
     clearAll();
     if (!file) return;
-    pendingFile = file;
     var fr = new FileReader();
     fr.onload = function(){
       try {
         var u8 = new Uint8Array(fr.result);
         var info = parseAMX(u8) || parseELF(u8);
-        if (!info) { errEl.textContent = "\u26A0\uFE0F Не удалось распознать формат. Поддерживаются только .amx и .so."; return; }
-        current = { name:file.name, report:buildReport(file.name, info, u8.length) };
+        if (!info) { errEl.textContent = "⚠️ Не удалось распознать формат. Поддерживаются только .amx и .so."; return; }
+        current = { name:file.name, size:file.size, u8:u8, report:buildReport(file.name, info, u8.length) };
         summary.innerHTML = "";
         var rows = summaryOf(info);
         for (var i = 0; i < rows.length; i++) {
@@ -356,63 +360,12 @@
         reportEl.textContent = current.report;
         result.classList.remove("hidden");
       } catch(e) {
-        errEl.textContent = "\u26A0\uFE0F Ошибка при разборе файла: " + e.message;
+        errEl.textContent = "⚠️ Ошибка при разборе файла: " + e.message;
       }
     };
-    fr.onerror = function(){ errEl.textContent = "\u26A0\uFE0F Не удалось прочитать файл."; };
+    fr.onerror = function(){ errEl.textContent = "⚠️ Не удалось прочитать файл."; };
     fr.readAsArrayBuffer(file);
   }
-
-  /* ---------- лимит с сервера ---------- */
-  if (API_URL) {
-    fetch(API_URL + "/api/limit")
-      .then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function(j){
-        var name = (j && (j.name || j.bot_name)) || "";
-        var max = j && (j.max_mb || j.limit || j.max_size_mb);
-        limitEl.textContent = "Сервер декомпилятора: " + (name ? name + " · " : "") + "лимит загрузки до " + (max ? max + " МБ" : "см. правила") + ".";
-        limitEl.classList.add("ok");
-      })
-      .catch(function(){
-        limitEl.textContent = "Сервер декомпилятора сейчас недоступен — конвертация может не сработать. Попробуй позже или разбуди бота сообщением в чат.";
-      });
-  }
-
-  /* ---------- конвертация на сервере ---------- */
-  convertBtn.addEventListener("click", function(){
-    if (!pendingFile || convertBtn.disabled) return;
-    var orig = convertBtn.textContent;
-    convertBtn.disabled = true;
-    convertBtn.textContent = "Отправляю...";
-    statusEl.className = "note";
-    statusEl.textContent = "Файл уходит на декомпилятор...";
-    var fd = new FormData();
-    fd.append("file", pendingFile, pendingFile.name);
-    fd.append("initData", (tg && tg.initData) ? tg.initData : "");
-    fd.append("user_id", (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) ? String(tg.initDataUnsafe.user.id) : "");
-    fetch(API_URL + "/api/process", { method: "POST", body: fd })
-      .then(function(r){
-        return r.json().then(function(j){ return { ok: r.ok, body: j }; }, function(){ return { ok: r.ok, body: null }; });
-      })
-      .then(function(res){
-        if (res.ok) {
-          statusEl.className = "note ok";
-          statusEl.textContent = "\u2705 Файл принят декомпилятором. Проверь чат: бот пришлёт .pwn и начислит монеты.";
-        } else {
-          statusEl.className = "note bad";
-          statusEl.textContent = "\u26A0\uFE0F Сервер вернул ошибку" + (res.body && res.body.error ? ": " + res.body.error : ".");
-        }
-      })
-      .catch(function(){
-        statusEl.className = "note bad";
-        statusEl.textContent = "\u26A0\uFE0F Не удалось связаться с сервером декомпилятора. Проверь, что бот запущен, и попробуй ещё раз.";
-      })
-      .then(function(){
-        convertBtn.disabled = false;
-        convertBtn.textContent = orig;
-      });
-  });
-
   drop.addEventListener("click", function(){ input.click(); });
   drop.addEventListener("keydown", function(e){ if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
   ["dragenter","dragover"].forEach(function(ev){ drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.add("over"); }); });
@@ -428,7 +381,82 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
   });
+
+  /* ---------- конвертация на сервере ---------- */
+  function errText(code, res){
+    if (code === "ext") return "Сервер принимает только .amx и .so.";
+    if (code === "too_big") return "Файл больше лимита (" + (res && res.limit ? res.limit : "?") + " МБ).";
+    if (code === "cooldown") return "Подождите " + (res && res.wait ? res.wait : 30) + " сек. перед следующим файлом.";
+    if (code === "banned") return "Ваш аккаунт заблокирован.";
+    if (code === "bad_file") return "Файл пришёл на сервер пустым или повреждённым.";
+    if (code === "unknown_format") return "Сервер не смог распознать формат файла.";
+    if (code === "internal") return "Ошибка на сервере. Попробуйте ещё раз позже.";
+    return "Ошибка сервера: " + (code || "неизвестно");
+  }
+  convertBtn.addEventListener("click", function(){
+    if (!current) return;
+    convertBtn.disabled = true;
+    var old = convertBtn.textContent;
+    convertBtn.textContent = "Отправляю...";
+    errEl.textContent = "";
+    apiEl.style.color = "";
+    apiEl.textContent = "Отправляю файл на сервер...";
+    fetch(API_URL + "/api/process", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        initData: (tg && tg.initData) || "",
+        name: current.name,
+        size: current.size,
+        b64: toB64(current.u8)
+      })
+    }).then(function(r){
+      return r.json().catch(function(){ throw new Error("Сервер вернул нестандартный ответ"); });
+    }).then(function(res){
+      convertBtn.disabled = false;
+      convertBtn.textContent = old;
+      if (res && res.ok) {
+        apiEl.style.color = "var(--ok)";
+        apiEl.textContent = res.sent_to_chat
+          ? "✅ Готово — .pwn отправлен в чат, монеты начислены."
+          : "✅ Готово — скачай .pwn кнопкой ниже (в Telegram бот отправляет результат только из мини-аппа).";
+        if (res.pwn_text) {
+          pwnData = res.pwn_text;
+          savePwnBtn.classList.remove("hidden");
+        } else if (res.sent_to_chat) {
+          savePwnBtn.classList.add("hidden");
+        } else {
+          apiEl.textContent += " Файл слишком большой для предпросмотра.";
+        }
+      } else {
+        var code = res && res.error ? res.error : "неизвестно";
+        errEl.textContent = "⚠️ " + errText(code, res);
+      }
+    }).catch(function(e){
+      convertBtn.disabled = false;
+      convertBtn.textContent = old;
+      errEl.textContent = "⚠️ Не удалось связаться с сервером: " + e.message + ". Если сервис спит — подожди минуту и повтори.";
+    });
+  });
+  savePwnBtn.addEventListener("click", function(){
+    if (!pwnData || !current) return;
+    var blob = new Blob([pwnData], { type:"text/plain;charset=utf-8" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = current.name.replace(/\.[^.]+$/, "") + ".pwn";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+  });
   againBtn.addEventListener("click", function(){ clearAll(); input.value = ""; window.scrollTo({ top:0, behavior:"smooth" }); });
+
+  /* ---------- статус сервера ---------- */
+  apiEl.textContent = "Проверяю сервер декомпилятора...";
+  fetch(API_URL + "/api/limit").then(function(r){ return r.json(); }).then(function(j){
+    apiEl.textContent = "Сервер декомпилятора: онлайн · лимит загрузки до " + j.max_mb + " МБ";
+  }).catch(function(){
+    apiEl.style.color = "var(--warn)";
+    apiEl.textContent = "Сервер декомпилятора не отвечает (возможно, спит — попробуй через минуту).";
+  });
 })();
 </script>
 </body>
