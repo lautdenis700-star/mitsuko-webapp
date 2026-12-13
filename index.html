@@ -1,202 +1,372 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MITSUKO DECOMPILER</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-  :root { color-scheme: dark; }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
-    background: linear-gradient(180deg, #1b2733 0%, #16202b 60%, #121a23 100%);
-    color: #e8eef4; min-height: 100vh; overflow-x: hidden;
+  :root{
+    --bg:#0a1220; --bg2:#0e1a2e; --card:#101d33; --line:#1d3050;
+    --text:#dce7f5; --muted:#7f96b5; --accent:#39d0ff; --accent2:#0f6f9e; --ok:#4ade80; --warn:#fbbf24; --err:#f87171;
   }
-  #snow { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
-  .flake { position: absolute; top: -12px; color: #cfe3f5; opacity: .7; animation: fall linear infinite; }
-  @keyframes fall { to { transform: translateY(105vh) rotate(240deg); } }
-  .wrap { position: relative; z-index: 1; max-width: 520px; margin: 0 auto; padding: 16px; }
-  .tabs { display: flex; gap: 8px; border-bottom: 2px solid #2a3947; margin-bottom: 18px; }
-  .tab { flex: 1; text-align: center; padding: 10px 4px; font-size: 16px; color: #8fa3b5; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; }
-  .tab.active { color: #4da3ff; border-bottom-color: #4da3ff; font-weight: 600; }
-  h2 { text-align: center; font-size: 22px; margin: 14px 0 6px; }
-  .sub { text-align: center; color: #8fa3b5; font-size: 14px; margin-bottom: 18px; }
-  .drop {
-    border: 2px dashed #3d6ea5; border-radius: 14px; background: rgba(42, 57, 71, .35);
-    padding: 34px 16px; text-align: center; cursor: pointer; transition: background .2s, border-color .2s;
+  *{box-sizing:border-box; margin:0; padding:0}
+  html,body{height:100%}
+  body{
+    font-family:"PT Sans", Arial, sans-serif; font-size:17px; line-height:1.5;
+    color:var(--text); background:radial-gradient(1200px 600px at 50% -10%, #142645 0%, var(--bg) 60%);
+    min-height:100vh; overflow-x:hidden;
   }
-  .drop.over { background: rgba(77, 163, 255, .12); border-color: #4da3ff; }
-  .drop .folder { font-size: 44px; margin-bottom: 8px; }
-  .drop .pick { font-size: 16px; font-weight: 600; }
-  .drop .fname { font-size: 13px; color: #8fd48f; margin-top: 8px; min-height: 16px; word-break: break-all; }
-  .btn {
-    display: block; width: 100%; margin-top: 16px; padding: 14px; border: 0; border-radius: 12px;
-    background: #4da3ff; color: #fff; font-size: 17px; font-weight: 600; cursor: pointer;
+  .snow{position:fixed; inset:0; pointer-events:none; z-index:0}
+  .flake{position:absolute; top:-4%; color:#cfe6ff; opacity:.5; animation:fall linear infinite}
+  @keyframes fall{to{transform:translateY(108vh) rotate(300deg)}}
+  @media (prefers-reduced-motion: reduce){.flake{animation:none; opacity:.25}}
+  .wrap{position:relative; z-index:1; max-width:760px; margin:0 auto; padding:24px 16px 60px}
+  header{text-align:center; padding:26px 0 6px}
+  .logo{font-size:34px; font-weight:bold; letter-spacing:3px; color:var(--accent); text-transform:uppercase}
+  .logo span{color:#fff}
+  .tagline{color:var(--muted); margin-top:6px; font-style:italic}
+  .badge{display:inline-block; margin-top:12px; padding:4px 12px; border:1px solid var(--line); border-radius:999px; color:var(--muted); font-size:14px}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; margin-top:22px}
+  h2{font-size:20px; margin-bottom:10px; color:#fff}
+  .drop{
+    border:2px dashed var(--accent2); border-radius:14px; padding:34px 16px; text-align:center;
+    cursor:pointer; transition:border-color .2s, background .2s;
   }
-  .btn:disabled { background: #2a3947; color: #6b7f92; cursor: default; }
-  .btn:active:not(:disabled) { transform: scale(.98); }
-  #status { margin-top: 14px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; text-align: center; }
-  #status.ok { color: #8fd48f; } #status.err { color: #ff8a8a; }
-  .about p { margin: 10px 0; line-height: 1.55; color: #c6d3de; }
-  .about .slogan { font-style: italic; text-align: center; color: #8fa3b5; }
-  .foot { text-align: center; color: #5d7183; font-size: 12px; margin-top: 22px; }
+  .drop:hover, .drop.over{border-color:var(--accent); background:rgba(57,208,255,.06)}
+  .drop .big{font-size:18px; color:#fff}
+  .drop .hint{color:var(--muted); font-size:14px; margin-top:6px}
+  .or{text-align:center; color:var(--muted); margin:14px 0 8px; font-size:14px}
+  .btn{
+    display:inline-block; width:100%; padding:14px 18px; border:0; border-radius:12px; cursor:pointer;
+    font:inherit; font-weight:bold; font-size:17px; color:#04121f; background:var(--accent);
+    transition:transform .15s, filter .2s;
+  }
+  .btn:hover{filter:brightness(1.1)} .btn:active{transform:scale(.98)}
+  .btn.ghost{background:transparent; color:var(--accent); border:1px solid var(--accent2)}
+  .btn.ghost:hover{border-color:var(--accent)}
+  button:focus-visible, .drop:focus-visible{outline:3px solid var(--accent); outline-offset:2px}
+  #result{margin-top:18px}
+  .summary{display:grid; gap:8px; margin-bottom:14px}
+  .row{display:flex; justify-content:space-between; gap:12px; border-bottom:1px solid var(--line); padding:6px 2px; font-size:15px}
+  .row b{color:#fff; text-align:right; word-break:break-all}
+  .row span{color:var(--muted); white-space:nowrap}
+  pre#report{
+    background:#08101d; border:1px solid var(--line); border-radius:12px; padding:14px; overflow:auto;
+    font-family:"Courier New", monospace; font-size:13px; line-height:1.45; color:#bcd4ee; max-height:420px;
+  }
+  .note{color:var(--muted); font-size:14px; margin-top:14px}
+  .hidden{display:none}
+  footer{margin-top:34px; text-align:center; color:var(--muted); font-size:14px}
 </style>
 </head>
 <body>
-<div id="snow"></div>
+<div class="snow" id="snow"></div>
 <div class="wrap">
-  <div class="tabs">
-    <div class="tab active" data-tab="main">Декомпиляция</div>
-    <div class="tab" data-tab="about">О боте</div>
-  </div>
+  <header>
+    <div class="logo">MITSUKO <span>DECOMPILER</span></div>
+    <div class="tagline">От скомпилированного кода до готового отчёта</div>
+    <div class="badge" id="hello">Работает прямо в браузере — без сервера</div>
+  </header>
 
-  <section id="tab-main">
-    <h2>🎄 Загрузите файл 🎄</h2>
-    <p class="sub">(.amx или .so до <span id="limit">100</span> МБ)</p>
-    <div id="drop" class="drop">
-      <div class="folder">📁</div>
-      <div class="pick">Выбрать файл</div>
-      <div class="fname" id="fname"></div>
+  <section class="card">
+    <h2>Анализ файла</h2>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Выбрать или перетащить файл">
+      <div class="big">Перетащи файл сюда</div>
+      <div class="hint">или нажми, чтобы выбрать</div>
     </div>
-    <input type="file" id="file" accept=".amx,.so,application/octet-stream" hidden>
-    <button id="go" class="btn" disabled>Обработать</button>
-    <div id="status"></div>
+    <input type="file" id="file" class="hidden" accept=".amx,.so,.smx,.ax">
+    <div class="or">Поддерживаются .amx (Pawn/AMXX) и .so (ELF)</div>
+    <div id="result" class="hidden">
+      <div class="summary" id="summary"></div>
+      <pre id="report"></pre>
+      <div style="margin-top:14px; display:grid; gap:10px">
+        <button class="btn" id="save">Скачать отчёт (.txt)</button>
+        <button class="btn ghost" id="again">Разобрать другой файл</button>
+      </div>
+    </div>
+    <div class="note" id="err" role="alert"></div>
+    <div class="note">Всё считается локально на твоём устройстве: файл никуда не отправляется.</div>
   </section>
 
-  <section id="tab-about" hidden>
-    <div class="about">
-      <h2>✨ MITSUKO DECOMPILER</h2>
-      <p class="slogan">От скомпилированного кода до готового приложения.</p>
-      <p>🎮 <b>Декомпилятор</b> — восстановление кода из .amx и анализ .so: publics, natives, библиотеки, версии, флаги, экспорты и зависимости.</p>
-      <p>🎁 Разбор бесплатный, а за каждый файл — монеты и опыт в боте.</p>
-      <p>Вопросы и предложения — автору бота.</p>
-      <p class="foot">MITSUKO DECOMPILER · by Mitsuko</p>
-    </div>
-  </section>
+  <footer>MITSUKO DECOMPILER · by Mitsuko</footer>
 </div>
-
 <script>
-(function () {
-  // снег
+"use strict";
+(function(){
+  /* ---------- Telegram WebApp ---------- */
+  var tg = window.Telegram && window.Telegram.WebApp;
+  if (tg) { try { tg.ready(); tg.expand(); } catch(e){} }
+  var hello = document.getElementById("hello");
+  try {
+    var u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+    if (u) hello.textContent = "Привет, " + (u.first_name || u.username || "друг") + "! Работает прямо в браузере — без сервера";
+  } catch(e){}
+
+  /* ---------- снегопад ---------- */
   var snow = document.getElementById("snow");
   for (var i = 0; i < 40; i++) {
-    var f = document.createElement("div");
+    var f = document.createElement("i");
     f.className = "flake";
-    f.textContent = "•";
-    f.style.left = Math.random() * 100 + "%";
-    f.style.fontSize = (6 + Math.random() * 10) + "px";
-    f.style.opacity = 0.25 + Math.random() * 0.5;
-    f.style.animationDuration = (6 + Math.random() * 10) + "s";
-    f.style.animationDelay = (-Math.random() * 12) + "s";
+    f.textContent = "❄";
+    f.style.left = (Math.random() * 100) + "%";
+    f.style.fontSize = (8 + Math.random() * 12) + "px";
+    f.style.opacity = 0.25 + Math.random() * 0.4;
+    var dur = 7 + Math.random() * 10;
+    f.style.animationDuration = dur + "s";
+    f.style.animationDelay = (-Math.random() * dur) + "s";
     snow.appendChild(f);
   }
 
-  // вкладки
-  var tabs = document.querySelectorAll(".tab");
-  tabs.forEach(function (t) {
-    t.addEventListener("click", function () {
-      tabs.forEach(function (x) { x.classList.remove("active"); });
-      t.classList.add("active");
-      document.getElementById("tab-main").hidden = (t.dataset.tab !== "main");
-      document.getElementById("tab-about").hidden = (t.dataset.tab !== "about");
-    });
-  });
-
-  // Telegram WebApp
-  var twa = window.Telegram && window.Telegram.WebApp;
-  if (twa) { twa.ready(); twa.expand(); }
-
-  // лимит с сервера бота
-  fetch("api/limit").then(function (r) { return r.json(); }).then(function (d) {
-    if (d && d.max_mb) document.getElementById("limit").textContent = d.max_mb;
-  }).catch(function () {});
-
-  var drop = document.getElementById("drop");
-  var input = document.getElementById("file");
-  var fnameEl = document.getElementById("fname");
-  var go = document.getElementById("go");
-  var status = document.getElementById("status");
-  var file = null;
-
-  drop.addEventListener("click", function () { input.click(); });
-  input.addEventListener("change", function () { setFile(input.files[0]); });
-  ["dragenter", "dragover"].forEach(function (ev) {
-    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); });
-  });
-  ["dragleave", "drop"].forEach(function (ev) {
-    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("over"); });
-  });
-  drop.addEventListener("drop", function (e) { setFile(e.dataTransfer.files[0]); });
-
-  function setFile(f) {
-    if (!f) return;
-    if (!/\.amx$|\.so$/i.test(f.name)) {
-      show("⚠️ Принимаются только файлы .amx и .so", "err");
-      go.disabled = true;
-      return;
+  /* ---------- утилиты ---------- */
+  function cstr(u8, off, cap){
+    cap = cap || 512; off = off | 0;
+    var out = "";
+    for (var i = off; i < u8.length && out.length < cap; i++) {
+      var b = u8[i];
+      if (b === 0) break;
+      out += String.fromCharCode(b);
     }
-    file = f;
-    fnameEl.textContent = f.name;
-    go.disabled = false;
-    show("", "");
+    return out;
   }
-
-  function show(text, cls) {
-    status.textContent = text;
-    status.className = cls || "";
+  function rd(dv, off, w, signed){
+    if (w === 8) return Number(signed ? dv.getBigInt64(off, true) : dv.getBigUint64(off, true));
+    return signed ? dv.getInt32(off, true) : dv.getUint32(off, true);
   }
+  function mb(size){ return (size / 1048576).toFixed(2); }
 
-  function toBase64(buf) {
-    var bytes = new Uint8Array(buf), bin = "", chunk = 0x8000;
-    for (var i = 0; i < bytes.length; i += chunk) {
-      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-    }
-    return btoa(bin);
-  }
-
-  var ERRORS = {
-    no_init: "Откройте эту страницу через бота (кнопка «Открыть декомпилятор»).",
-    banned: "🚫 Вы заблокированы.",
-    ext: "⚠️ Принимаются только файлы .amx и .so.",
-    too_big: "⚠️ Файл больше лимита.",
-    cooldown: "⏳ Слишком часто. Подождите немного.",
-    bad_file: "⚠️ Файл не читается.",
-    unknown_format: "⚠️ Не удалось распознать формат.",
-    send_failed: "⚠️ Не удалось отправить отчёт. Попробуйте ещё раз."
-  };
-
-  go.addEventListener("click", function () {
-    if (!file) return;
-    go.disabled = true;
-    show("⏳ Читаю и отправляю файл...", "");
-    file.arrayBuffer().then(function (buf) {
-      var body = {
-        name: file.name,
-        size: file.size,
-        b64: toBase64(buf),
-        initData: twa ? twa.initData : ""
-      };
-      return fetch("api/process", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body)
-      });
-    }).then(function (r) { return r.json(); }).then(function (d) {
-      go.disabled = false;
-      if (d && d.ok) {
-        show("✅ Готово! Отчёт отправлен в чат.\n\n" + (d.summary || ""), "ok");
-        if (twa) twa.HapticFeedback && twa.HapticFeedback.notificationOccurred("success");
-        file = null; fnameEl.textContent = ""; go.disabled = true;
-      } else {
-        show((ERRORS[d && d.error] || "⚠️ Ошибка: " + ((d && d.error) || "нет ответа")) +
-             (d && d.wait ? " (" + d.wait + " сек.)" : ""), "err");
+  /* ---------- парсер AMX ---------- */
+  var AMX_FLAGS = [[2,"отладочная информация"],[4,"компактная кодировка"],[8,"byte-opcode"],[16,"без проверок времени выполнения"],[8192,"JIT"]];
+  function parseAMX(u8){
+    if (u8.length < 40) return null;
+    var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    var magic = dv.getUint16(4, true);
+    if (magic !== 0xF1E0 && magic !== 0xF1E1) return null;
+    var is64 = magic === 0xF1E1, w = is64 ? 8 : 4;
+    var fileVersion = u8[6], amxVersion = u8[7];
+    var flags = dv.getUint16(8, true);
+    var defsize = dv.getUint16(10, true);
+    if (defsize <= 0 || defsize > 64) defsize = 2 * w;
+    var keys = ["cod","dat","hea","stp","cip","publics","natives","libraries","pubvars","tags","nametable"];
+    var v = {};
+    for (var i = 0; i < 11; i++) v[keys[i]] = rd(dv, 12 + i * w, w);
+    if (!v.nametable || v.nametable > u8.length) return null;
+    function table(start, end){
+      var names = [];
+      if (start <= 0 || end <= start) return names;
+      var count = Math.floor((end - start) / defsize);
+      if (count < 0 || count > 200000) return names;
+      var n = Math.min(count, 20000);
+      for (var j = 0; j < n; j++) {
+        var base = start + j * defsize;
+        if (base + w * 2 > u8.length) break;
+        var nameofs = rd(dv, base + w, w);
+        names.push(cstr(u8, v.nametable + nameofs));
       }
-    }).catch(function () {
-      go.disabled = false;
-      show("⚠️ Сервер недоступен. Проверьте, что бот запущен.", "err");
-    });
+      return names;
+    }
+    var fd = [];
+    for (var k = 0; k < AMX_FLAGS.length; k++) if (flags & AMX_FLAGS[k][0]) fd.push(AMX_FLAGS[k][1]);
+    return {
+      kind:"amx", bits: is64 ? 64 : 32, fileVersion:fileVersion, amxVersion:amxVersion,
+      flags:flags, flagsDesc:fd, defsize:defsize,
+      cod:v.cod, dat:v.dat, hea:v.hea, stp:v.stp, cip:v.cip,
+      publics:table(v.publics, v.natives), natives:table(v.natives, v.libraries), libraries:table(v.libraries, v.pubvars)
+    };
+  }
+
+  /* ---------- парсер ELF ---------- */
+  function elfStr(tab, off, cap){
+    cap = cap || 256; off = off | 0;
+    var out = "";
+    for (var i = off; i < tab.length && out.length < cap; i++) {
+      var b = tab[i];
+      if (b === 0) break;
+      out += String.fromCharCode(b);
+    }
+    return out;
+  }
+  function parseELF(u8){
+    if (u8.length < 64 || u8[0] !== 0x7F || u8[1] !== 0x45 || u8[2] !== 0x4C || u8[3] !== 0x46) return null;
+    var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    var cls = u8[4], datb = u8[5], le = datb === 1, bits;
+    if (cls !== 1 && cls !== 2) return null;
+    bits = cls === 1 ? 32 : 64;
+    var shoff, shentsize, shnum, shstrndx;
+    if (bits === 32) {
+      shoff = dv.getUint32(0x20, le); shentsize = dv.getUint16(0x2E, le);
+      shnum = dv.getUint16(0x30, le); shstrndx = dv.getUint16(0x32, le);
+    } else {
+      shoff = Number(dv.getBigUint64(0x28, le)); shentsize = dv.getUint16(0x3A, le);
+      shnum = dv.getUint16(0x3C, le); shstrndx = dv.getUint16(0x3E, le);
+    }
+    if (!shoff || !shentsize || !shnum || shnum > 4096) return null;
+    if (shoff + shnum * shentsize > u8.length) return null;
+    var secs = [], i, p;
+    for (i = 0; i < shnum; i++) {
+      p = shoff + i * shentsize;
+      if (bits === 32) {
+        secs.push({ name:dv.getUint32(p, le), type:dv.getUint32(p + 4, le),
+                    off:dv.getUint32(p + 16, le), size:dv.getUint32(p + 20, le),
+                    link:dv.getUint32(p + 24, le), entsize:dv.getUint32(p + 36, le) });
+      } else {
+        secs.push({ name:Number(dv.getBigUint64(p, le)), type:dv.getUint32(p + 4, le),
+                    off:Number(dv.getBigUint64(p + 24, le)), size:Number(dv.getBigUint64(p + 32, le)),
+                    link:dv.getUint32(p + 40, le), entsize:Number(dv.getBigUint64(p + 56, le)) });
+      }
+    }
+    var shstr = null;
+    if (shstrndx < secs.length) {
+      var s0 = secs[shstrndx];
+      shstr = u8.subarray(s0.off, s0.off + s0.size);
+    }
+    for (i = 0; i < secs.length; i++) secs[i].sname = shstr ? elfStr(shstr, secs[i].name) : "";
+    var totalSyms = 0, exports = [], needed = [];
+    for (i = 0; i < secs.length; i++) {
+      var s = secs[i];
+      if ((s.type === 2 || s.type === 11) && s.entsize > 0 && s.size > 0 && s.link < secs.length) {
+        var strs = secs[s.link];
+        var strtab = u8.subarray(strs.off, strs.off + strs.size);
+        var cnt = Math.floor(s.size / s.entsize);
+        totalSyms += cnt;
+        var lim = Math.min(cnt, 20000);
+        for (var j = 0; j < lim && exports.length < 40; j++) {
+          var q = s.off + j * s.entsize;
+          var info, shndx, nname;
+          if (bits === 32) { nname = dv.getUint32(q, le); info = u8[q + 12]; shndx = dv.getUint16(q + 14, le); }
+          else { nname = dv.getUint32(q, le); info = u8[q + 4]; shndx = dv.getUint16(q + 6, le); }
+          if ((info & 0xF) === 2 && shndx !== 0) exports.push(elfStr(strtab, nname));
+        }
+      }
+    }
+    for (i = 0; i < secs.length; i++) {
+      var d = secs[i];
+      if (d.type === 6 && d.link < secs.length && d.entsize > 0) {
+        var dstrs = secs[d.link];
+        var dstrtab = u8.subarray(dstrs.off, dstrs.off + dstrs.size);
+        var ent = bits === 32 ? 8 : 16;
+        var dcnt = Math.min(Math.floor(d.size / ent), 2000);
+        for (var m = 0; m < dcnt; m++) {
+          var pp = d.off + m * ent;
+          var tag = rd(dv, pp, bits === 32 ? 4 : 8);
+          var val = rd(dv, pp + (bits === 32 ? 4 : 8), bits === 32 ? 4 : 8);
+          if (tag === 1 && val < dstrtab.length) needed.push(elfStr(dstrtab, val));
+        }
+        break;
+      }
+    }
+    if (!needed.length) {
+      var chunk = "";
+      var endN = Math.min(u8.length, 2097152);
+      for (var z = 0; z < endN; z++) chunk += String.fromCharCode(u8[z]);
+      var re = /[A-Za-z0-9_.+\-]{2,60}\.so[0-9.]*/g, mm, seen = {};
+      while ((mm = re.exec(chunk)) !== null) { if (!seen[mm[0]]) { seen[mm[0]] = 1; needed.push(mm[0]); } if (needed.length >= 30) break; }
+    }
+    return { kind:"so", bits:bits, endian: le ? "little" : "big", sections:shnum,
+             symbols:totalSyms, exports:exports, needed:needed };
+  }
+
+  /* ---------- отчёт ---------- */
+  function buildReport(fname, info, size){
+    var L = [];
+    L.push("================================================");
+    L.push("MITSUKO DECOMPILER — отчёт анализа");
+    L.push("================================================");
+    L.push("Файл:    " + fname);
+    L.push("Тип:     ." + info.kind);
+    L.push("Размер:  " + mb(size) + " МБ");
+    L.push("");
+    if (info.kind === "amx") {
+      L.push("Разрядность: " + info.bits + " бит");
+      L.push("Версии файла/AMX: " + info.fileVersion + " / " + info.amxVersion);
+      L.push("Размер записи: " + info.defsize + " байт");
+      L.push("Смещения: cod=" + info.cod + " dat=" + info.dat + " hea=" + info.hea + " stp=" + info.stp + " cip=" + info.cip);
+      L.push(info.flagsDesc.length ? "Флаги (0x" + info.flags.toString(16).toUpperCase() + "): " + info.flagsDesc.join(", ")
+                                   : "Флаги: 0x" + info.flags.toString(16).toUpperCase());
+      L.push("");
+      L.push("--- PUBLICS (" + info.publics.length + ") ---");
+      L.push.apply(L, info.publics.slice(0, 60).length ? info.publics.slice(0, 60) : ["(не найдены)"]);
+      L.push("");
+      L.push("--- NATIVES (" + info.natives.length + ") ---");
+      L.push.apply(L, info.natives.slice(0, 60).length ? info.natives.slice(0, 60) : ["(не найдены)"]);
+      L.push("");
+      L.push("--- LIBRARIES (" + info.libraries.length + ") ---");
+      L.push.apply(L, info.libraries.slice(0, 60).length ? info.libraries.slice(0, 60) : ["(не найдены)"]);
+    } else {
+      L.push("Разрядность: " + info.bits + " бит (" + info.endian + "-endian)");
+      L.push("Секций: " + info.sections);
+      L.push("Символов: " + info.symbols);
+      L.push("Зависимости (DT_NEEDED): " + (info.needed.length ? info.needed.join(", ") : "(не найдены)"));
+      L.push("");
+      L.push("--- ЭКСПОРТИРУЕМЫЕ ФУНКЦИИ (" + info.exports.length + " найдено, показано до 40) ---");
+      L.push.apply(L, info.exports.length ? info.exports : ["(не найдены)"]);
+    }
+    L.push("");
+    L.push("Анализ выполнен: " + new Date().toLocaleString("ru-RU"));
+    L.push("MITSUKO DECOMPILER · by Mitsuko · анализ выполнен локально в браузере");
+    return L.join("\n");
+  }
+  function summaryOf(info){
+    if (info.kind === "amx") {
+      return [["Тип", ".amx (" + info.bits + " бит)"], ["Publics", String(info.publics.length)],
+              ["Natives", String(info.natives.length)], ["Библиотеки", String(info.libraries.length)],
+              ["Флаги", "0x" + info.flags.toString(16).toUpperCase()]];
+    }
+    return [["Тип", ".so (ELF " + info.bits + " бит)"], ["Секций", String(info.sections)],
+            ["Символов", String(info.symbols)], ["Экспортов", String(info.exports.length)],
+            ["Зависимостей", String(info.needed.length)]];
+  }
+
+  /* ---------- интерфейс ---------- */
+  var drop = document.getElementById("drop"), input = document.getElementById("file"),
+      result = document.getElementById("result"), summary = document.getElementById("summary"),
+      reportEl = document.getElementById("report"), errEl = document.getElementById("err"),
+      saveBtn = document.getElementById("save"), againBtn = document.getElementById("again"),
+      current = null;
+
+  function clearAll(){ errEl.textContent = ""; result.classList.add("hidden"); current = null; }
+  function handleFile(file){
+    clearAll();
+    if (!file) return;
+    var fr = new FileReader();
+    fr.onload = function(){
+      try {
+        var u8 = new Uint8Array(fr.result);
+        var info = parseAMX(u8) || parseELF(u8);
+        if (!info) { errEl.textContent = "⚠️ Не удалось распознать формат. Поддерживаются только .amx и .so."; return; }
+        current = { name:file.name, report:buildReport(file.name, info, u8.length) };
+        summary.innerHTML = "";
+        var rows = summaryOf(info);
+        for (var i = 0; i < rows.length; i++) {
+          var r = document.createElement("div"); r.className = "row";
+          var s = document.createElement("span"); s.textContent = rows[i][0];
+          var b = document.createElement("b"); b.textContent = rows[i][1];
+          r.appendChild(s); r.appendChild(b); summary.appendChild(r);
+        }
+        reportEl.textContent = current.report;
+        result.classList.remove("hidden");
+      } catch(e) {
+        errEl.textContent = "⚠️ Ошибка при разборе файла: " + e.message;
+      }
+    };
+    fr.onerror = function(){ errEl.textContent = "⚠️ Не удалось прочитать файл."; };
+    fr.readAsArrayBuffer(file);
+  }
+  drop.addEventListener("click", function(){ input.click(); });
+  drop.addEventListener("keydown", function(e){ if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
+  ["dragenter","dragover"].forEach(function(ev){ drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.add("over"); }); });
+  ["dragleave","drop"].forEach(function(ev){ drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.remove("over"); }); });
+  drop.addEventListener("drop", function(e){ if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]); });
+  input.addEventListener("change", function(){ if (input.files.length) handleFile(input.files[0]); });
+  saveBtn.addEventListener("click", function(){
+    if (!current) return;
+    var blob = new Blob([current.report], { type:"text/plain;charset=utf-8" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = current.name.replace(/\.[^.]+$/, "") + "_report.txt";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
   });
+  againBtn.addEventListener("click", function(){ clearAll(); input.value = ""; window.scrollTo({ top:0, behavior:"smooth" }); });
 })();
 </script>
 </body>
