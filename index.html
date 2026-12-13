@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>MITSUKO DECOMPILER</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(180deg, #1b2733 0%, #16202b 60%, #121a23 100%);
+    color: #e8eef4; min-height: 100vh; overflow-x: hidden;
+  }
+  #snow { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+  .flake { position: absolute; top: -12px; color: #cfe3f5; opacity: .7; animation: fall linear infinite; }
+  @keyframes fall { to { transform: translateY(105vh) rotate(240deg); } }
+  .wrap { position: relative; z-index: 1; max-width: 520px; margin: 0 auto; padding: 16px; }
+  .tabs { display: flex; gap: 8px; border-bottom: 2px solid #2a3947; margin-bottom: 18px; }
+  .tab { flex: 1; text-align: center; padding: 10px 4px; font-size: 16px; color: #8fa3b5; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; }
+  .tab.active { color: #4da3ff; border-bottom-color: #4da3ff; font-weight: 600; }
+  h2 { text-align: center; font-size: 22px; margin: 14px 0 6px; }
+  .sub { text-align: center; color: #8fa3b5; font-size: 14px; margin-bottom: 18px; }
+  .drop {
+    border: 2px dashed #3d6ea5; border-radius: 14px; background: rgba(42, 57, 71, .35);
+    padding: 34px 16px; text-align: center; cursor: pointer; transition: background .2s, border-color .2s;
+  }
+  .drop.over { background: rgba(77, 163, 255, .12); border-color: #4da3ff; }
+  .drop .folder { font-size: 44px; margin-bottom: 8px; }
+  .drop .pick { font-size: 16px; font-weight: 600; }
+  .drop .fname { font-size: 13px; color: #8fd48f; margin-top: 8px; min-height: 16px; word-break: break-all; }
+  .btn {
+    display: block; width: 100%; margin-top: 16px; padding: 14px; border: 0; border-radius: 12px;
+    background: #4da3ff; color: #fff; font-size: 17px; font-weight: 600; cursor: pointer;
+  }
+  .btn:disabled { background: #2a3947; color: #6b7f92; cursor: default; }
+  .btn:active:not(:disabled) { transform: scale(.98); }
+  #status { margin-top: 14px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; text-align: center; }
+  #status.ok { color: #8fd48f; } #status.err { color: #ff8a8a; }
+  .about p { margin: 10px 0; line-height: 1.55; color: #c6d3de; }
+  .about .slogan { font-style: italic; text-align: center; color: #8fa3b5; }
+  .foot { text-align: center; color: #5d7183; font-size: 12px; margin-top: 22px; }
+</style>
+</head>
+<body>
+<div id="snow"></div>
+<div class="wrap">
+  <div class="tabs">
+    <div class="tab active" data-tab="main">Декомпиляция</div>
+    <div class="tab" data-tab="about">О боте</div>
+  </div>
+
+  <section id="tab-main">
+    <h2>🎄 Загрузите файл 🎄</h2>
+    <p class="sub">(.amx или .so до <span id="limit">100</span> МБ)</p>
+    <div id="drop" class="drop">
+      <div class="folder">📁</div>
+      <div class="pick">Выбрать файл</div>
+      <div class="fname" id="fname"></div>
+    </div>
+    <input type="file" id="file" accept=".amx,.so,application/octet-stream" hidden>
+    <button id="go" class="btn" disabled>Обработать</button>
+    <div id="status"></div>
+  </section>
+
+  <section id="tab-about" hidden>
+    <div class="about">
+      <h2>✨ MITSUKO DECOMPILER</h2>
+      <p class="slogan">От скомпилированного кода до готового приложения.</p>
+      <p>🎮 <b>Декомпилятор</b> — восстановление кода из .amx и анализ .so: publics, natives, библиотеки, версии, флаги, экспорты и зависимости.</p>
+      <p>🎁 Разбор бесплатный, а за каждый файл — монеты и опыт в боте.</p>
+      <p>Вопросы и предложения — автору бота.</p>
+      <p class="foot">MITSUKO DECOMPILER · by Mitsuko</p>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  // снег
+  var snow = document.getElementById("snow");
+  for (var i = 0; i < 40; i++) {
+    var f = document.createElement("div");
+    f.className = "flake";
+    f.textContent = "•";
+    f.style.left = Math.random() * 100 + "%";
+    f.style.fontSize = (6 + Math.random() * 10) + "px";
+    f.style.opacity = 0.25 + Math.random() * 0.5;
+    f.style.animationDuration = (6 + Math.random() * 10) + "s";
+    f.style.animationDelay = (-Math.random() * 12) + "s";
+    snow.appendChild(f);
+  }
+
+  // вкладки
+  var tabs = document.querySelectorAll(".tab");
+  tabs.forEach(function (t) {
+    t.addEventListener("click", function () {
+      tabs.forEach(function (x) { x.classList.remove("active"); });
+      t.classList.add("active");
+      document.getElementById("tab-main").hidden = (t.dataset.tab !== "main");
+      document.getElementById("tab-about").hidden = (t.dataset.tab !== "about");
+    });
+  });
+
+  // Telegram WebApp
+  var twa = window.Telegram && window.Telegram.WebApp;
+  if (twa) { twa.ready(); twa.expand(); }
+
+  // лимит с сервера бота
+  fetch("api/limit").then(function (r) { return r.json(); }).then(function (d) {
+    if (d && d.max_mb) document.getElementById("limit").textContent = d.max_mb;
+  }).catch(function () {});
+
+  var drop = document.getElementById("drop");
+  var input = document.getElementById("file");
+  var fnameEl = document.getElementById("fname");
+  var go = document.getElementById("go");
+  var status = document.getElementById("status");
+  var file = null;
+
+  drop.addEventListener("click", function () { input.click(); });
+  input.addEventListener("change", function () { setFile(input.files[0]); });
+  ["dragenter", "dragover"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("over"); });
+  });
+  drop.addEventListener("drop", function (e) { setFile(e.dataTransfer.files[0]); });
+
+  function setFile(f) {
+    if (!f) return;
+    if (!/\.amx$|\.so$/i.test(f.name)) {
+      show("⚠️ Принимаются только файлы .amx и .so", "err");
+      go.disabled = true;
+      return;
+    }
+    file = f;
+    fnameEl.textContent = f.name;
+    go.disabled = false;
+    show("", "");
+  }
+
+  function show(text, cls) {
+    status.textContent = text;
+    status.className = cls || "";
+  }
+
+  function toBase64(buf) {
+    var bytes = new Uint8Array(buf), bin = "", chunk = 0x8000;
+    for (var i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  var ERRORS = {
+    no_init: "Откройте эту страницу через бота (кнопка «Открыть декомпилятор»).",
+    banned: "🚫 Вы заблокированы.",
+    ext: "⚠️ Принимаются только файлы .amx и .so.",
+    too_big: "⚠️ Файл больше лимита.",
+    cooldown: "⏳ Слишком часто. Подождите немного.",
+    bad_file: "⚠️ Файл не читается.",
+    unknown_format: "⚠️ Не удалось распознать формат.",
+    send_failed: "⚠️ Не удалось отправить отчёт. Попробуйте ещё раз."
+  };
+
+  go.addEventListener("click", function () {
+    if (!file) return;
+    go.disabled = true;
+    show("⏳ Читаю и отправляю файл...", "");
+    file.arrayBuffer().then(function (buf) {
+      var body = {
+        name: file.name,
+        size: file.size,
+        b64: toBase64(buf),
+        initData: twa ? twa.initData : ""
+      };
+      return fetch("api/process", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      go.disabled = false;
+      if (d && d.ok) {
+        show("✅ Готово! Отчёт отправлен в чат.\n\n" + (d.summary || ""), "ok");
+        if (twa) twa.HapticFeedback && twa.HapticFeedback.notificationOccurred("success");
+        file = null; fnameEl.textContent = ""; go.disabled = true;
+      } else {
+        show((ERRORS[d && d.error] || "⚠️ Ошибка: " + ((d && d.error) || "нет ответа")) +
+             (d && d.wait ? " (" + d.wait + " сек.)" : ""), "err");
+      }
+    }).catch(function () {
+      go.disabled = false;
+      show("⚠️ Сервер недоступен. Проверьте, что бот запущен.", "err");
+    });
+  });
+})();
+</script>
+</body>
+</html>
